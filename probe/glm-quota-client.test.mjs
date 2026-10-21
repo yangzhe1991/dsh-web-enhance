@@ -106,26 +106,30 @@ check('extractPayload:单条窗口缺字段只丢该条,不整包丢弃', () => 
   assert.equal(payload.windows[0].kind, 'short')
 })
 
-check('formatQuotaBadge:四段式徽章(2026-10-15 定稿:额度×2 + 安全线 + 重置倒计时)', () => {
+check('formatQuotaBadge:五段式徽章(2026-10-22 定稿:额度×2 + 周窗口时间进度 + 安全线 + 重置倒计时)', () => {
   const week = REAL_PAYLOAD.windows[1]
   // 锚点一律用 resetMs 减整数毫秒:REAL_PAYLOAD 的 startMs/resetMs 是
   // 各自独立的实测值(不严格满足 start = reset − windowMs),用 startMs
   // 推 NOW 会让期望值带浮点尾巴(踩过一次)。
   const NOW = week.resetMs - 6 * 86_400_000 // 距重置整 6 天
   const safety = fmt.computeSafety(week, 13000, NOW)
-  // 预留 13000×6=78000;ceiling 140000−78000=62000 → 44.2857…%
-  assert.equal(fmt.formatQuotaBadge(REAL_PAYLOAD.windows, NOW, safety), '5h额度13%，周额度2%，安全线44%，6d0h后重置')
-  // 没有 safety(周窗口缺失等场景)时降级:安全线段省略,倒计时段保留
-  assert.equal(fmt.formatQuotaBadge(REAL_PAYLOAD.windows, NOW), '5h额度13%，周额度2%，6d0h后重置')
+  // 预留 13000×6=78000;ceiling 140000−78000=62000 → 44.2857…% → 取整 44
+  // 时间进度:(NOW − startMs)/windowMs = 90800000/604800000 ≈ 15.01% → 15
+  assert.equal(
+    fmt.formatQuotaBadge(REAL_PAYLOAD.windows, NOW, safety),
+    '5h额度13%，周额度2%，周窗口15%，安全线44%，6d0h后重置',
+  )
+  // 没有 safety(周窗口缺失等场景)时降级:安全线段省略,其余段保留
+  assert.equal(fmt.formatQuotaBadge(REAL_PAYLOAD.windows, NOW), '5h额度13%，周额度2%，周窗口15%，6d0h后重置')
   // 官方哪天把短窗口调成 4h,标签自动跟随(而不是写死「5h」)。
   const fourHours = [{ ...REAL_PAYLOAD.windows[0], windowMs: 14400000 }]
   assert.equal(fmt.formatQuotaBadge(fourHours, NOW), '4h额度13%')
-  // 只有短窗口时降级输出(无周窗口 → 无安全线/倒计时)
+  // 只有短窗口时降级输出(无周窗口 → 无时间进度/安全线/倒计时)
   assert.equal(fmt.formatQuotaBadge([REAL_PAYLOAD.windows[0]], NOW), '5h额度13%')
-  // 重置点之后(时钟偏差):预留归零 → 安全线 100%,倒计时钳 0
+  // 重置点之后(时钟偏差):时间进度与安全线都钳 100,倒计时钳 0
   assert.equal(
     fmt.formatQuotaBadge(REAL_PAYLOAD.windows, week.resetMs + 999, fmt.computeSafety(week, 13000, week.resetMs + 999)),
-    '5h额度13%，周额度2%，安全线100%，0m后重置',
+    '5h额度13%，周额度2%，周窗口100%，安全线100%，0m后重置',
   )
 })
 

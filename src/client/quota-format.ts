@@ -138,10 +138,12 @@ export function computeSafety(w: QuotaWindow, fixedDaily: number, now: number): 
 }
 
 /**
- * 紧凑徽章文本(用户 2026-10-15 定稿四段式):
- * 「5h额度18%，周额度35%，安全线40%，5d15h后重置」—— 前两段是各窗口的
- * 额度使用百分比,安全线段与「周额度」同刻度(已用逼近/超过它 = 固定
- * 开销有风险),末段是周窗口重置倒计时(用户指定的 d/h 紧凑记法)。
+ * 紧凑徽章文本(用户 2026-10-22 定稿五段式):
+ * 「5h额度18%，周额度35%，周窗口40%，安全线52%，5d15h后重置」—— 前两段
+ * 是各窗口的额度使用百分比;「周窗口」是周窗口的**时间**进度百分比,与
+ * 「周额度」对照能看出额度是否花超节奏(0.2.3 的原始诉求,0.2.5 曾被
+ * 安全线挤掉,本版两者并存);「安全线」与「周额度」同刻度(已用逼近/
+ * 超过它 = 固定开销有风险);末段是周窗口重置倒计时(d/h 紧凑记法)。
  * 窗口标签从时长推导(小时级 → 「{n}h」),不硬编码「5h」;没有周窗口
  * 或固定开销口径无效时降级:安全线段省略、倒计时段省略。
  */
@@ -156,6 +158,8 @@ export function formatQuotaBadge(
     if (w.windowMs >= 86_400_000) {
       week = w
       segments.push(`周额度${Math.round(w.percentage)}%`)
+      // 时间进度紧跟额度进度:两个百分比并排对照(花超节奏一眼可见)。
+      segments.push(`周窗口${windowElapsedPercent(w, now)}%`)
     } else {
       const hours = Math.max(1, Math.round(w.windowMs / 3_600_000))
       segments.push(`${hours}h额度${Math.round(w.percentage)}%`)
