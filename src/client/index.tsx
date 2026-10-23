@@ -36,6 +36,12 @@
  * 拉取的账号级真实用量(含其它工具的消耗),经 settings volatile 字段中继,
  * 触发与中继链路见 node 半 index.ts 与 glm-quota.ts 的文件头。
  *
+ * 功能七:断连保留 —— 模型流式中途被掐断(如 GLM 敏感词审查直接断连)时,
+ * 官方前端会撤下流式临时行、且无人渲染持久化的 assistant/attempt 事件,
+ * 已输出的思考/正文在界面上凭空消失。本插件认领该事件、重组中断前可见
+ * 前缀,产出官方 kind 的节点复用 AssistantNodeView 渲染(自带「已停止」
+ * 角标)。见 attempt-keep.ts 的文件头。
+ *
  * 已移除:逐轮对话导航(上/下箭头)。dsh 0.1.7 官方已内置回合导航轨
  * (TurnNavigator,对话右侧的刻度条),自己再放一对箭头是重复功能;而且官方
  * 0.1.7 改了对话列的 DOM 结构(分步过程组内部也有 [data-chat-flow]、折叠行改用
@@ -93,6 +99,8 @@ import {
 } from './open-native'
 // 功能四:跑完提醒(提示音 + 标签页标题),从已停维护的 dsh-task-notify 迁移而来。
 import { applyNotify, registerNotifyCopy, setNotifyText } from './notify'
+// 功能七:断连保留(流中断时把已输出内容留在对话里)。
+import { applyAttemptKeep } from './attempt-keep'
 import { ensureStyle } from './styles'
 import { PLUGIN_BUILD, PLUGIN_VERSION } from './version.generated'
 
@@ -191,6 +199,8 @@ export function apply(ctx: ClientContext): void {
   installNativeFileOpenFeature(ctx)
   // 功能四:跑完提醒(监视条目 + 设置开关行 + 文案注册)。
   applyNotify(ctx)
+  // 功能七:断连保留(认领 assistant/attempt 事件,流中断时保留已输出内容)。
+  applyAttemptKeep(ctx)
   ctx.inject(['locale'], (scoped: ClientContext) => {
     setNotifyText(registerNotifyCopy(scoped.locale))
   })

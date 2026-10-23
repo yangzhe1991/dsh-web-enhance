@@ -14,6 +14,7 @@
 - **GLM Coding Plan 套餐额度与固定开销安全线**:会话走 GLM(Coding Plan)时,同一位置改显套餐额度徽章(如 `5h额度18%，周额度35%，周窗口40%，安全线52%，5d15h后重置` —— 两个窗口的额度进度、周窗口时间进度、固定开销安全线、周重置倒计时),悬浮给各窗口距重置时间、安全线算账明细等。数据是宿主在 GLM 流式期间拉取的账号级真实用量,平时零查询。
 - **文件用系统程序打开**:点对话里出现的文件路径,交给本机默认程序(VS Code、文本编辑器等)打开,不再自动弹出右侧栏。可在设置 → 通用里关掉。
 - **跑完提醒**:会话真正干完活时响一声提示音(有弹框等你选择时也会响),页面不在前台时同时把标签页标题改成提醒。默认开启,可在设置 → 通用里关掉。*(从已停维护的 [dsh-task-notify](https://github.com/yangzhe1991/dsh-task-notify) 插件并入。)*
+- **断连保留**:模型流式输出中途被提供方掐断连接(典型:GLM 敏感词审查直接断连)时,官方前端会把已经流出来的思考/正文一并清掉。本插件把宿主已持久化的「失败尝试」事件重新渲染回对话 —— 思考折叠条 + 正文照常显示、带官方「已停止」角标,刷新页面后也还在。
 
 > **从 dsh-task-notify 迁移过来?** 那个插件已停维护 —— 它的「跑完提醒」现在是本插件的内置功能(判定口径不变,另外多了「设置 → 通用」里的开关)。切换命令:
 >
@@ -32,6 +33,7 @@
   - **0.2.0** 的额外说明:dsh 0.1.7 还改了 `dsh-client-ui-primitives` 的图标导出名(`IconChevronUpOutline14` → `IconChevronUpOutlineMedium`)。**0.2.0** 用的是新名字;旧版本在 0.1.7+ 上会渲染成空白页。
 - **0.2.4 为什么存在** —— **0.2.2** 新增的 GLM 额度 schema 在模块加载期调用 `z.any().volatile()`，而 `Schema.prototype.volatile` 自 schemastery **3.18.4** 才存在。本包此前从未声明 `@deepseek-ai/schemastery`，registry 安装形态下该导入可能解析到一份陈旧的遮蔽副本（**3.18.2**），node 半在 import 时即崩溃——宿主侧表现为插件 "failed to import"。本版**没有代码改动**，只是补声明缺失的 peer（`"@deepseek-ai/schemastery": "^3.18.4"`）。在 **dsh 0.2.1-alpha.2** 上验证通过（构建产物与 0.2.3 逐字节一致）。
 - **0.2.5 为什么存在** —— 额度徽章新增**固定开销安全线**(「安全线」段 + 悬浮算账明细):线 = 周总额度 − fixedDaily × 距重置天数,越过即固定开销(按 2026-10 账单实测的常驻自动化 ≈1.25 万积分/天)在重置前失保。新增插件配置字段 `fixedDaily`(默认 13000),随 quota 载荷(升级为 **v2**,老载荷直接拒渲染)下发;顺带把宿主半探针的抓包 fixture 从 /tmp 收进 `probe/fixtures/`。在 **dsh 0.2.1-alpha.2** 上验证通过。
+- **0.2.7 为什么存在** —— 新增**断连保留**:官方 agent-loop 在流失败时会把已收到的 chunk 持久化为 `assistant/attempt` 事件,但官方前端把它当不可见事件,流式临时行撤下后界面上的思考/正文凭空消失。本插件用自己的会话节点定义认领该事件,从事件的紧凑流记录重组「中断前可见前缀」(与服务端 `BlockAssembler.interruptedBlocks` 同口径,探针逐例 + 300 条 fuzz 验证等价),产出官方 `assistant-step` kind 的节点复用官方渲染器(markdown/思考折叠条/「已停止」角标)。在 **dsh 0.2.1-rc.2** 上验证通过(装配链路探针 17/17:live 结算、历史重放、重试链、空内容、key 稳定)。**断连保留功能自 0.2.7 起需要 dsh ≥ 0.2.0-rc.1**(`uiConversation.events` 定义注册面);旧宿主上该功能静默缺席,其余功能不受影响。
 - **dsh 0.1.0-rc.x** —— 仍通过旧版快照路径支持。
 
 ## 功能
@@ -81,6 +83,14 @@
   - **触发是「流式才查」**:只在 GLM 请求正在流式进行时拉取(开始时立即拉一次,期间每 20 秒一次,结束补拉一次);没有任何 GLM 会话在跑时零外部请求、零定时器。徽章只在「正在查看 GLM 会话」时每 5 秒读一次宿主缓存(本地 RPC,无外部流量)。
   - **没配 key 就整体沉默**:凭据区找不到 GLM key 时不显示徽章、不报错;排查走 `document.documentElement.dataset.dshWebeQuota`(remote 是否就绪、describe 成败、载荷年龄)。
 
+- ⚡ **断连保留** —— 流式输出被提供方掐断时,已输出的内容不再凭空消失:
+
+  - **背景**:GLM 的敏感词审查会直接掐断流式连接。宿主侧(agent-loop)其实把断连前收到的全部 chunk 持久化成了 `assistant/attempt` 事件(数据没丢),但官方 Web 前端把这类事件当「不可见」:流式期间的临时行被撤下、又没有任何渲染器认领它,于是界面上思考/正文一起消失,只剩一行错误提示。
+  - **本插件的行为**:注册一个会话节点定义认领 `assistant/attempt` 事件,展开事件里的紧凑流记录、按服务端同款「中断安全前缀」口径重组出思考/文本块(工具调用一律丢弃 —— 中断时它尚未派发,留着一个没有结果的调用只会误导),然后产出**官方 `assistant-step` kind** 的视图节点,直接复用官方渲染器:markdown 正文、思考折叠条、「已停止」角标全都和平时一样。
+  - **覆盖两条路径**:断连当场(live 结算,临时行撤下与保留行出现是同一帧)和刷新页面后的历史重放(事件本来就在会话日志里)。重试链里每次失败尝试各占一行、按发生顺序排在错误行之前;自动重试成功后成功消息照常显示在失败尝试之后。
+  - **没有内容就不占行**:连接刚建立就失败(一个字都没输出)的尝试不会产生空行;用户手动中断且已有内容的场景官方本来就保留(走 `assistant/message`),不会重复显示。
+  - **排查出口**:装配状态写在 `document.documentElement.dataset.dshWebeAttemptKeep`(`{"registered":true}` 即已生效)。
+
 ## 安装(30 秒)
 
 ```sh
@@ -102,6 +112,8 @@ dsh plugin --profile web add link:/path/to/@yangzhe1991/dsh-web-enhance
 会话价格统计注册到 `conversation.composer.dock`(官方 stats 行同一个 slot,与它排在同一行、作为行内第一个元素)。数据两个来源:`trajectory` 视图(逐请求携带 provider/model/usage/时间戳/startSeq,精确计价的基础)与 `tokenUsage` 投影(整个会话的全量 token)。逐请求的 provider/model 字段随 dsh 版本变过(0.1.5 及以前是 `provenance`,0.1.7 起是 `requestConfig`/`providerMetadata`),三种形态的读取都收敛在 `cost.ts` 的 `requestRoute` 里 —— 宿主再次改名字时表现为"价格行静默消失",所以组件同时把判定过程写到 `document.documentElement.dataset.dshWebeCost`(窗口请求数、其中官方 provider 条数、最近路由、总价、是否渲染),一行读取即可定位。每条观测到 usage 的请求按 startSeq 持久化累计(localStorage,last-wins,重试替换不重复计),投影超出累计器合计的差额(从未观测过的历史)按闲时价估算并标「≈」;最近一次请求不是 `deepseek-official` 时价格行不渲染。
 
 跑完提醒注册到 `shell.overlay`(root 作用域的条目,渲染 `null`)。判定逻辑是 `notify-monitor.ts` 里的纯状态机 —— 不依赖 React / DOM、定时器可注入,所以整套时序能在本地用假时钟离线回放(`node probe/notify-probe.mjs` 覆盖了有意思的那几条:忙转闲、agent 让出回合但任务还在跑、忙周期内有任务失败、弹框出现、开关关闭与再打开)。React 那侧只做「把官方快照投影成每会话事实」:`useSessions`(`ids` / `byId.origin`,跳过 subagent 子会话)、`useSessionStatus`(`running`、`pendingInteraction.key`),任务列表来自 `jobs` 客户端服务(按会话 `watchRows`,只在会话 running 或仍算「忙」时订阅)。该服务缺失时提醒静默缺席、插件其余功能照常 —— 插件**刻意不把 `jobs` 写进 `inject` 列表**,并把装配状态写到 `document.documentElement.dataset.dshWebeNotify`(`tier`、`error`、`enabled`、会话/任务订阅数、每会话阶段),「怎么不响」一行控制台即可定位,不用靠猜。
+
+断连保留注册的是**会话节点定义**(`ctx.uiConversation.events.register`),不是 slot、不走 React:定义只订阅 `assistant/attempt` 一种事件(表形式 match,其它事件零分发开销),`start` 时展开事件 data 里的紧凑流记录并按服务端同款口径组装可见块,`buildViewNode` 产出官方 `assistant-step` kind 的节点 —— 渲染分发按节点 kind 查 `conversation.chat.node` 槽位,官方 AssistantNodeView 直接复用(markdown/思考折叠条/「已停止」角标都是官方画法)。anchorSeq 用 attempt 事件的持久 seq,天然排在 step/end、turn/end(错误行)之前;节点 key 由「定义 kind + 事件 seq」保证稳定。装配走 `ctx.inject(['uiConversation'], …)` 软依赖(服务缺失只让这个功能静默缺席),状态打点在 `dataset.dshWebeAttemptKeep`。重组逻辑与官方服务端 `BlockAssembler.interruptedBlocks` 的等价性、以及「定义 × 真实装配器」的行为,分别由 `probe/attempt-keep.logic.test.mjs`(313 例,含 300 条随机 fuzz)与 `probe/attempt-keep.assembly.test.mjs`(17 例:live 结算/历史重放/重试链/空内容/key 稳定,加载真实 ui-conversation bundle 与本插件真实构建产物)验证。
 
 GLM 套餐额度是本插件第一段宿主侧代码,原因是硬性的:quota API 要用 API key,而 key 只在宿主凭据区(凭据服务按设计不向浏览器回传密钥值)。通路全部走官方面 —— **触发**是 `llm/stream` 瀑布监听器(宿主本来就看得见每次模型调用;`yield* next()` 原样透传分片,async 生成器的 `finally` 同时覆盖正常结束/抛错/取消,手法照抄官方 session-checkpoint-policy);**中继**是本插件 settings 条目的 volatile 字段(`glmQuota`,只在载荷实质变化时写,因为每次 settings 写入都要走 profile patch 文件改写 + 配置 reconcile);**读取**是浏览器半每 5 秒一次的 `remote.settings.describe()`(只在正在查看 GLM 会话时轮询)。数据形状校验、徽章/时长格式化都在 `quota-format.ts`(零依赖纯函数,`node probe/glm-quota-client.test.mjs` 离线验证);触发/去重/写入链路在 `probe/glm-quota.test.mjs` 用真实抓包应答回放验证。
 
