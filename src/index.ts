@@ -28,6 +28,10 @@
  *   展示   浏览器半:正在查看的会话最近路由是 GLM 时,每 5s 轮询一次
  *          describe(本地 RPC,无外部流量),渲染徽章;见 client/glm-quota.ts。
  *
+ * 功能八:Codex 订阅额度复用同一条中继,但独立使用 codexQuota 字段与
+ * codex-quota-host.ts 采集器;认证改为只读结构化 OAuth grant,不走 GLM
+ * 的 API key resolve,也不套用 GLM 积分/安全线口径。现有 GLM 逻辑不变。
+ *
  * 注入的服务(llm / credentials / settings)声明在模块级 `inject` 导出里。
  * 任一服务缺失(如 headless 组合没有 settings 条目)时对应的 inject 回调
  * 永不触发,功能整体静默缺席 —— 与浏览器半「服务缺失即降级」的惯例一致。
@@ -41,6 +45,8 @@ import {
   payloadSignature,
 } from './quota'
 import type { QuotaPayload } from './quota'
+import { CODEX_QUOTA_FIELD } from './codex-quota'
+import { installCodexQuota } from './codex-quota-host'
 
 /** settings 条目 id:必须与 cordis.patch.yml insert 行的 id 一致。 */
 const ENTRY_ID = 'web-enhance'
@@ -64,11 +70,13 @@ export const GLM_FIXED_DAILY_DEFAULT = 13000
  * 插件配置:
  * - fixedDaily —— 固定开销日均预算(积分/天),安全线的输入。普通配置
  *   (非 volatile),可经 profile 的 cordis patch 行 config 覆盖;
- * - glmQuota —— volatile 的 quota 载荷缓存(由宿主自己写入,见下)。
+ * - glmQuota —— GLM 的 volatile 额度缓存(由宿主自己写入,见下);
+ * - codexQuota —— Codex 独立的 volatile 缓存,只投影百分比/窗口/时间。
  */
 export const Config = z.object({
   [GLM_FIXED_DAILY_FIELD]: z.number(),
   [GLM_QUOTA_FIELD]: z.any().volatile(),
+  [CODEX_QUOTA_FIELD]: z.any().volatile(),
 })
 
 /**
@@ -112,6 +120,8 @@ interface SettingsService {
 interface HostContext {
   /** 瀑布事件监听;options 为 cordis 全局选项(global 让监听覆盖子代理作用域)。 */
   on(event: 'llm/stream', listener: (options: StreamCallInfo, next: () => AsyncIterable<unknown>) => unknown, options?: { global?: boolean; prepend?: boolean }): void
+  /** Codex 登录切换/刷新时撤下旧缓存,不接管认证服务自身的刷新。 */
+  on(event: 'credentials/record-updated', listener: (key: string) => void, options?: { global?: boolean; prepend?: boolean }): void
   /** 带 disposer 的作用域 effect(插件卸载时清理定时器)。 */
   effect(setup: () => (() => void) | void, label?: string): void
   /** 等服务就绪再回调;任一服务缺失时回调永不触发(静默降级)。 */
@@ -134,6 +144,8 @@ const LOG_REPEAT_MS = 60_000
 
 /** 插件 body:装配 quota 触发器。其余功能全部在浏览器半,这里不碰。 */
 export function apply(ctx: HostContext, config: unknown): void {
+  // Codex 是独立的订阅数据源,加法装配、不改既有 GLM 触发和安全线口径。
+  installCodexQuota(ctx, config)
   // 固定开销日均预算:安全线的输入,随载荷下发(见 quota.ts QuotaPayload)。
   const fixedDaily = resolveFixedDaily(config)
   // —— 状态(每个插件实例一份,随 fiber 释放) ——

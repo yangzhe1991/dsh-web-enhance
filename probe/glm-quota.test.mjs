@@ -44,8 +44,10 @@ let streamListener = null
 const disposers = []
 const ctx = {
   on(event, listener, options) {
-    assert.equal(event, 'llm/stream')
-    streamListener = listener
+    // Codex 额度新增凭据变更监听,不能把合法的新事件当成 GLM 回归。
+    // 本探针仍只捕获 GLM 最后注册的流监听;完整瀑布组合由 Codex 源探针覆盖。
+    if (event === 'llm/stream') streamListener = listener
+    else assert.equal(event, 'credentials/record-updated')
     // 记录 global 选项:子代理等子作用域的调用也要被看到。
     assert.equal(options?.global, true)
   },

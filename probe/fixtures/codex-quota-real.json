@@ -1,0 +1,12 @@
+{
+  "plan_type": "prolite",
+  "rate_limit": {
+    "primary_window": {
+      "used_percent": 3,
+      "limit_window_seconds": 604800,
+      "reset_at": 1797068863,
+      "reset_after_seconds": 600401
+    },
+    "secondary_window": null
+  }
+}

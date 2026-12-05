@@ -12,6 +12,7 @@
 - **思维链默认展开**:对话右下角悬浮的灯泡按钮(默认开启),自动展开对话里每一条「Think」思考折叠条,流式输出时直接看思维链全文,而不是一行摘要。
 - **会话价格统计**:会话走 DeepSeek 官方 API 时,在底部输入/输出 token 统计行同一行的最左侧显示当前会话的估算价格(人民币),按官网「模型 & 价格」页的价格逐请求按真实时间分峰谷计价。
 - **GLM Coding Plan 套餐额度与固定开销安全线**:会话走 GLM(Coding Plan)时,同一位置改显套餐额度徽章(如 `5h额度18%，周额度35%，周窗口40%，安全线52%，5d15h后重置` —— 两个窗口的额度进度、周窗口时间进度、固定开销安全线、周重置倒计时),悬浮给各窗口距重置时间、安全线算账明细等。数据是宿主在 GLM 流式期间拉取的账号级真实用量,平时零查询。
+- **Codex 订阅额度用量**:会话走 `openai-codex` 时,同一位置显示 `Codex · 5h已使用18% · 周已使用35% · 周窗口14%`（示例）,鼠标停留约半秒弹出提示,优先给周额度距重置的剩余时长,另附 5h 窗口的倒计时、具体重置时间与数据更新时间。复用宿主订阅登录读取真实账号额度;接口未提供的窗口显示 `—`,不按 token 估算。
 - **文件用系统程序打开**:点对话里出现的文件路径,交给本机默认程序(VS Code、文本编辑器等)打开,不再自动弹出右侧栏。可在设置 → 通用里关掉。
 - **跑完提醒**:会话真正干完活时响一声提示音(有弹框等你选择时也会响),页面不在前台时同时把标签页标题改成提醒。默认开启,可在设置 → 通用里关掉。*(从已停维护的 [dsh-task-notify](https://github.com/yangzhe1991/dsh-task-notify) 插件并入。)*
 - **断连保留**:模型流式输出中途被提供方掐断连接(典型:GLM 敏感词审查直接断连)时,官方前端会把已经流出来的思考/正文一并清掉。本插件把宿主已持久化的「失败尝试」事件重新渲染回对话 —— 思考折叠条 + 正文照常显示、带官方「已停止」角标,刷新页面后也还在。
@@ -27,6 +28,7 @@
 
 ## 兼容性
 
+- **Codex 额度（0.2.8 起）** —— 自 **0.2.8** 起在 **dsh 0.2.2-rc.1** 上验证通过。需要宿主提供结构化凭据 `readRecord`、settings volatile 字段与 `remote.settings.describe`。2026-12-05 至 06 使用宿主保存的 Codex OAuth 登录实测官方用量接口返回 HTTP 200,已构建的宿主产物可读取账号额度;源代码与构建产物探针、周窗口时间进度和实发字节核对均通过。使用当前宿主 Tooltip/CSS 在隔离 Chromium 中复现并验证 dock 浮层的 body portal 定位修复,并已由用户在运行中的 Web UI 验收。只支持内置 `openai-codex` 订阅路由,普通 OpenAI API key 或其它登录方式不冒充订阅额度;旧宿主缺少凭据能力时显示未知并给诊断,其余功能不变。用量接口是 Codex 自用的后端接口,不是有稳定承诺的公共 API。
 - **dsh ≥ 0.1.7-rc.2** —— 自 **0.2.0**(并入「跑完提醒」的版本)起需要。提醒器读的是当前三套 Client 契约:会话列表快照(`useSessions` 的 `ids` / `byId.origin`)、每会话 UI 状态(`useSessionStatus` 的 agent `running` + `pendingInteraction`)、以及 `jobs` 客户端服务按会话订阅的任务列表(`watchRows` → `state.rows`)。在 **dsh ≤ 0.1.6** 上「跑完提醒」自动缺席(插件其余功能不受影响)—— 那些版本把任务列表放在会话列表快照里、把弹框放在 `useSessionPendingInteraction`,两者都在 0.1.7 被移除。
 - **dsh ≥ 0.1.2-alpha.4** —— 其余功能自 **0.1.5** 起支持。重构后的前端以会话标准的 `useChat` hook 提供聊天快照、以 `useTrajectory` 提供轨迹,两条均已适配;旧版 dsh 保留 legacy 路径。自 **0.1.9** 起在 **dsh 0.1.3-alpha.2** 上验证通过;自 **0.1.10** 起在 **dsh 0.1.5-rc.2** 上验证通过(该版本新增「文件用系统程序打开」,已在本机实测);自 **0.1.11** 起在 **dsh 0.1.7-rc.2** 上验证通过 —— dsh 0.1.7 把 trajectory 快照里逐请求的 `provenance` 字段换成了 `requestConfig`/`providerMetadata`,曾让价格行无声消失;**0.1.11** 三种字段形态都读,自 0.1.2-alpha.4 起的宿主都能正常计价。**0.2.0**(跑完提醒)在 **dsh 0.1.7-rc.2** 上验证通过,**0.2.1** 在 **dsh 0.2.0-rc.1** 上验证通过,**0.2.2**(GLM 套餐额度)在 **dsh 0.2.1-alpha.2** 上验证通过 —— 该版本的 quota 通道依赖 `llm/stream` 瀑布事件、settings volatile 字段中继与 `remote.settings.describe`,均为 0.2.x 官方面;**GLM 额度功能自 0.2.2 起需要 dsh ≥ 0.2.0-rc.1**,其余功能不受影响(旧宿主上 quota 徽章静默缺席)。**0.2.5**(安全线)在 **dsh 0.2.1-alpha.2** 上验证通过。
 - **0.2.1 为什么存在** —— dsh 0.2.0-rc.1 会把每个声明的 `@deepseek-ai/dsh-*` peer 范围与**运行时版本**比对,不匹配就跳过整个插件(`^0.1.7-rc.2` / `^0.1.3-alpha.2` 都不含 `0.2.0-rc.1`)。本版**没有代码改动**,只是把这些范围放宽为 `^0.1.x || ^0.2.0-rc.1`(顺带把探针里写死的版本戳改成从 `package.json` 读)。在 0.2.0-rc.1 上,已装好的 **0.2.0** 也可以不升级直接放行:授予精确版本豁免即可(`dsh plugin --profile <profile> allow-version @yangzhe1991/dsh-web-enhance@0.2.0 --dsh-version 0.2.0-rc.1 --accept-risk`)。
@@ -83,6 +85,15 @@
   - **触发是「流式才查」**:只在 GLM 请求正在流式进行时拉取(开始时立即拉一次,期间每 20 秒一次,结束补拉一次);没有任何 GLM 会话在跑时零外部请求、零定时器。徽章只在「正在查看 GLM 会话」时每 5 秒读一次宿主缓存(本地 RPC,无外部流量)。
   - **没配 key 就整体沉默**:凭据区找不到 GLM key 时不显示徽章、不报错;排查走 `document.documentElement.dataset.dshWebeQuota`(remote 是否就绪、describe 成败、载荷年龄)。
 
+- 🪙 **Codex 订阅额度用量** —— 会话最近一次请求的 provider 为 `openai-codex` 时,在相同的底部位置显示,与 GLM/DeepSeek 价格互斥:
+
+  - **统一已使用口径**:`Codex · 5h已使用18% · 周已使用35% · 周窗口14%`（示例）,两窗口直接显示服务端已使用百分比,与「时间已过」同方向比较,不再换算剩余百分比。它不是美元余额或本会话 token 预算,也不套用 GLM 积分制的固定开销安全线。
+  - **只认真实窗口**:按服务端 `limit_window_seconds` 识别 5h/周,不假定 `primary_window` 是 5h。2026-12-05 实测账号只返回放在 primary 的周窗口,因此 5h 显示 `—`;未知时长/坏百分比不编造额度,也不混入独立的 code review 限额。
+  - **重置与缓存**:「周窗口」沿用 GLM 的**已过时间**百分比,按 `(当前时间 − (服务端重置点 − 周窗口时长)) / 周窗口时长` 计算,与周已使用额度并排对照,两者分别表示额度/时间进度。缺周窗口或重置点时省略时间进度,不假定周一/订阅日。鼠标悬停约 500ms 后弹出 Tooltip（沿用宿主组件并 portal 到 `document.body`,避开输入区 fixed 定位容器）, 将「周额度距重置：6天19小时」放在前面,同时提供 5h 倒计时、各自的本地重置日期时间、套餐类型与采样时间;缺窗口/缺重置点会明确提示未提供,不猜倒计时。重置点已到却没有新数据时显示「待更新」,时间进度停在 100%,不会自行将已使用额度清零或开始下一周。每 5 秒读取一次宿主缓存不等于向 Codex 实时查询;额度内容不变时不为刷新时间戳反复改写 profile。
+  - **宿主安全取数**:只读 `llm-pi-ai/openai-codex` 的 OAuth grant,向 `https://chatgpt.com/backend-api/wham/usage` 发送 Bearer 与 `chatgpt-account-id`,不跟随重定向。access/refresh token 与账号标识不进入浏览器或日志,本插件不刷新或覆写 OAuth 凭据。
+  - **沿用按需节奏**:只在 Codex 流进行时开始采集、每 20 秒尝试更新、最后一个流结束时再尝试一次,所有触发受 15 秒最小间隔和单一在途请求去重。并发会话/子代理共用一份账号额度;没有 Codex 流时不做外部轮询。一次查询的 10 秒超时覆盖响应正文读取。
+  - **失败可见、不影响模型**:没有有效数据时两窗口为 `—`;本地 RPC 失败或等待超过 15 秒时保留旧采样并标「更新失败」,不叠发无法取消的请求,已超时的迟到回复不恢复为新数据。宿主外部采集失败会警告并保留旧采样（悬浮明确为缓存）,登录变化先清空缓存;清空写入失败仅在本地按 1/5/15 秒有限重试,持续失败明确告警,不触发外部查询。卸载会释放计时器并中止外部请求。排查入口是 `document.documentElement.dataset.dshWebeCodexQuota`。
+
 - ⚡ **断连保留** —— 流式输出被提供方掐断时,已输出的内容不再凭空消失:
 
   - **背景**:GLM 的敏感词审查会直接掐断流式连接。宿主侧(agent-loop)其实把断连前收到的全部 chunk 持久化成了 `assistant/attempt` 事件(数据没丢),但官方 Web 前端把这类事件当「不可见」:流式期间的临时行被撤下、又没有任何渲染器认领它,于是界面上思考/正文一起消失,只剩一行错误提示。
@@ -117,6 +128,8 @@ dsh plugin --profile web add link:/path/to/@yangzhe1991/dsh-web-enhance
 
 GLM 套餐额度是本插件第一段宿主侧代码,原因是硬性的:quota API 要用 API key,而 key 只在宿主凭据区(凭据服务按设计不向浏览器回传密钥值)。通路全部走官方面 —— **触发**是 `llm/stream` 瀑布监听器(宿主本来就看得见每次模型调用;`yield* next()` 原样透传分片,async 生成器的 `finally` 同时覆盖正常结束/抛错/取消,手法照抄官方 session-checkpoint-policy);**中继**是本插件 settings 条目的 volatile 字段(`glmQuota`,只在载荷实质变化时写,因为每次 settings 写入都要走 profile patch 文件改写 + 配置 reconcile);**读取**是浏览器半每 5 秒一次的 `remote.settings.describe()`(只在正在查看 GLM 会话时轮询)。数据形状校验、徽章/时长格式化都在 `quota-format.ts`(零依赖纯函数,`node probe/glm-quota-client.test.mjs` 离线验证);触发/去重/写入链路在 `probe/glm-quota.test.mjs` 用真实抓包应答回放验证。
 
+Codex 额度沿用同一中继,但独立写入 `codexQuota` 字段,不改变 GLM 的积分/安全线数据形状。`codex-quota.ts` 负责凭据最小校验与公开载荷归一化,`codex-quota-host.ts` 负责只读取数、并发去重、超时与凭据世代隔离;浏览器的 `codex-quota-format.ts` 做严格校验/格式化,`codex-quota.tsx` 只读宿主缓存。登录更新会撤下旧快照,过期凭据的刷新留给原有模型适配器,避免抢用 refresh token。真实应答 fixture 只保留 `plan_type` 与额度窗口,没有用户身份或认证信息。
+
 ## 开发
 
 ```sh
@@ -124,6 +137,8 @@ npm install
 npm run build        # 产出 lib/index.js(宿主半)+ lib/client.js(浏览器半)
 npx tsc --noEmit     # 类型检查
 node probe/notify-probe.mjs   # 离线探针:提醒状态机 + bundle 装配(需先 build)
+node probe/codex-quota.test.mjs  # Codex 宿主源码探针,不依赖 build/lib
+node --experimental-vm-modules --test probe/codex-quota-client.test.mjs  # 浏览器源码探针,不写构建产物
 ```
 
 几条只对本机开发有意义的注意事项:

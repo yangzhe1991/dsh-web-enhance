@@ -191,8 +191,9 @@ export function formatCountdown(ms: number): string {
  * 周窗口的时间进度百分比(0-100,取整):窗口已过时长占窗口总长的比例。
  * 与「额度使用百分比」是两个维度 —— 使用进度跑得比时间快,说明这个
  * 窗口额度消耗超前,用户能据此判断要不要省着点用。
+ * 参数只要求计算所需的起点/时长,让 Codex 复用同一口径,不伪造 GLM 积分字段。
  */
-export function windowElapsedPercent(w: QuotaWindow, now: number): number {
+export function windowElapsedPercent(w: Pick<QuotaWindow, 'startMs' | 'windowMs'>, now: number): number {
   const ratio = (now - w.startMs) / w.windowMs
   return Math.max(0, Math.min(100, Math.round(ratio * 100)))
 }

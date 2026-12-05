@@ -177,8 +177,9 @@ export function GlmQuotaBadge({ active }: { active: boolean }) {
     `更新于 ${formatClock(payload.fetchedAt)}`,
   ].join('\n')
 
+  // 与同 dock 的官方统计保持一致,将 fixed 浮层 portal 到 body,避免定位偏移。
   return (
-    <Tooltip label={label} side="top" delayMs={500}>
+    <Tooltip label={label} side="top" delayMs={500} portal>
       <span className="dsh-webe-cost">{formatQuotaBadge(payload.windows, now, safety)}</span>
     </Tooltip>
   )

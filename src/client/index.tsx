@@ -42,6 +42,10 @@
  * 前缀,产出官方 kind 的节点复用 AssistantNodeView 渲染(自带「已停止」
  * 角标)。见 attempt-keep.ts 的文件头。
  *
+ * 功能八:Codex 额度 —— 最近 provider 严格为 openai-codex 时，在同一价格行
+ * 显示 5h/周已使用百分比；窗口缺失显示 —，重置点到达后显示待更新。只读宿主
+ * settings 缓存，悬浮展示各窗口的本地重置时间与数据更新时间。
+ *
  * 已移除:逐轮对话导航(上/下箭头)。dsh 0.1.7 官方已内置回合导航轨
  * (TurnNavigator,对话右侧的刻度条),自己再放一对箭头是重复功能;而且官方
  * 0.1.7 改了对话列的 DOM 结构(分步过程组内部也有 [data-chat-flow]、折叠行改用
@@ -90,6 +94,9 @@ import {
 import type { RequestInspectionSnapshot } from './cost'
 // 功能六:GLM Coding Plan 套餐额度徽章(数据读取见 glm-quota.ts 文件头)。
 import { GlmQuotaBadge, setQuotaClientCtx } from './glm-quota'
+// 功能八：Codex 只按 provider 门控，不把其它 OpenAI/gpt 路由误认成账号额度。
+import { CodexQuotaBadge, setCodexQuotaClientCtx } from './codex-quota'
+import { isCodexRoute } from './codex-quota-format'
 // 功能三:点文件交系统默认程序打开(拦截 ctx.sidebarRight.openResource)。
 import {
   NativeOpenRow,
@@ -176,6 +183,8 @@ export function apply(ctx: ClientContext): void {
   // 功能六:把 ctx 交给 quota 模块(describe 走 remote;'remote' 已声明在
   // 模块级 inject 里,服务缺失时 ctx.remote 为 undefined,徽章静默隐藏)。
   setQuotaClientCtx(ctx)
+  // Codex 复用同一 remote 注入；不增加会阻塞旧宿主装配的新服务依赖。
+  setCodexQuotaClientCtx(ctx)
   ctx.slots.inject(
     'conversation.composer.dock',
     () => ctx.slots.register({
@@ -477,8 +486,8 @@ function SessionCostMeter({ useSession, useTrajectory, useProjection, sessionId 
   // hook 数量变少,React 直接抛 "Rendered fewer hooks than expected",
   // 整个 dock(连同官方统计行)一起消失(2026-10-13 实测)。
   const route = useMemo(() => latestRouteInfo(trajectory), [trajectory])
-  // 渲染门控:最近请求命中 GLM → 套餐额度徽章(与 ¥ 互斥,同一位置);
-  // 否则维持原行为(DeepSeek ¥ 或不渲染)。
+  // 渲染门控：最近 provider 命中 Codex → Codex 额度；否则按原有 GLM /
+  // DeepSeek 分支处理。所有徽章共用同一个 dock 条目，保持互斥。
 
   useEffect(() => {
     if (next !== loadAccumulator(sessionId)) saveAccumulator(sessionId, next)
@@ -508,6 +517,7 @@ function SessionCostMeter({ useSession, useTrajectory, useProjection, sessionId 
         // GLM 门控:徽章切到套餐额度视图时的状态入口(额度自身细节在
         // dataset.dshWebeQuota,见 glm-quota.ts)。
         glm: isGlmRoute(route.provider, route.model),
+        codex: isCodexRoute(route.provider),
         inFlight: route.inFlight,
       })
     } catch {
@@ -515,8 +525,9 @@ function SessionCostMeter({ useSession, useTrajectory, useProjection, sessionId 
     }
   }, [trajectory, summary, route])
 
-  // 渲染分支(全部 hook 之后,顺序稳定):GLM → 套餐额度徽章;
-  // DeepSeek → ¥ 价格;其它/无数据 → 不渲染。
+  // 渲染分支在全部 hook 之后，路由切换不能改变 hook 数量。Codex 的严格
+  // provider 判断先于 GLM 模型名兜底，避免模型别名意外抢走 Codex 徽章。
+  if (isCodexRoute(route.provider)) return <CodexQuotaBadge active />
   if (isGlmRoute(route.provider, route.model)) return <GlmQuotaBadge active />
   if (summary === null || !summary.current) return null
 
@@ -534,8 +545,9 @@ function SessionCostMeter({ useSession, useTrajectory, useProjection, sessionId 
     summary.unknownModels.length > 0 ? `价格表未收录,按最低价估算:${summary.unknownModels.join('、')}` : null,
   ].filter((part): part is string => part !== null).join(' · ')
 
+  // dock 所在的 composer 会建立 fixed 定位容器,浮层须挂到 body 才能按视口定位。
   return (
-    <Tooltip label={label} side="top" delayMs={500}>
+    <Tooltip label={label} side="top" delayMs={500} portal>
       <span className="dsh-webe-cost">
         {approx ? '≈ ' : ''}{formatCostYuan(summary.total)}
       </span>
