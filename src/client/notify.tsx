@@ -38,12 +38,15 @@ import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
 import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 // 声明合并(仅类型,esbuild 擦除):
 // - ui-renderer 提供 ctx.slots;
-// - ui-session 把 useSessions / useSessionStatus 挂进 GlobalStandardProps;
+// - ui-session 把 useSessions 挂进 GlobalStandardProps;
+// - ui-session-status(0.3.0 起独立成包)提供 useSessionStatus 并声明
+//   `uiSession.sessionStatus` 服务(插件级 inject 里有该服务名);
 // - ui-layout 声明 shell.overlay 这个 slot;
 // - ui-settings 声明 settings.general.item 这个 slot;
 // - api-job-controller 把 `ctx.jobs` 合并进 Context,并提供 IJobs / JobsSnapshot 类型。
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { IJobs, JobsSnapshot } from '@deepseek-ai/dsh-api-job-controller/client'

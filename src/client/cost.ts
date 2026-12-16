@@ -3,7 +3,9 @@
  * 验证算法;仅 localStorage 读写,且做了 node/隐私模式兜底)。
  *
  * 口径(与官网「模型 & 价格」页一致,人民币 元/百万 tokens):
- * - 只统计走 DeepSeek 官方 API(provider 路由 `deepseek-official`)的请求;
+ * - 只统计走 DeepSeek 的请求:官方 API(provider 路由 `deepseek-official`)
+ *   与 DeepSeek 账号登录(provider 路由 `deepseek-account`),两者共用同一份
+ *   官网人民币价目表;
  * - 每条请求按真实时间戳分峰谷计价:峰时 = 北京时间周一至周五
  *   9:00-12:00、14:00-18:00(价格为闲时的 2 倍),其余(含周末)为闲时;
  * - 输入分「缓存命中」(折扣价)与「缓存未命中」两档,输出(含思考
@@ -61,7 +63,7 @@ export interface InspectionRequest {
  * 1. `providerMetadata` —— host 落消息时记录的 provider/model(真实服务方),
  *    只在请求产出消息后才有;有就用它;
  * 2. `requestConfig` —— 该请求生效的请求头配置,请求一发起就有(流式期间
- *    也拿得到),所以「最近一条请求是不是 deepseek-official」的门控在
+ *    也拿得到),所以「最近一条请求是不是 DeepSeek 计价路由」的门控在
  *    流式过程中依然成立;请求头落在加载窗口之外时可能缺失;
  * 3. `provenance` —— 旧版 dsh 的字段。
  *
@@ -89,8 +91,20 @@ export interface TokenUsageProjection {
   outputTokens: number
 }
 
-/** DeepSeek 官方 API 的 provider 路由名(host 注册的 provider id)。 */
-export const DEEPSEEK_PROVIDER = 'deepseek-official'
+/**
+ * 参与价格统计的 DeepSeek provider 路由名(host 注册的 provider id):
+ * - `deepseek-official`:DeepSeek 官方 API(API key)路由;
+ * - `deepseek-account`:DeepSeek 账号登录路由。
+ *
+ * 两条路由使用同一份官网人民币价目表;只按 provider 白名单判断,不凭模型名
+ * 猜路由(第三方同名模型不能混进价格统计)。
+ */
+export const DEEPSEEK_PROVIDERS = ['deepseek-official', 'deepseek-account'] as const
+
+/** 该 provider 是否属于会按 DeepSeek 价目表计价的 DeepSeek 路由。 */
+export function isDeepSeekProvider(provider: string | undefined): boolean {
+  return provider === 'deepseek-official' || provider === 'deepseek-account'
+}
 
 /**
  * 官网人民币价格表(元/百万 tokens),每个字段为 [闲时价, 峰时价]。
@@ -429,7 +443,7 @@ export function saveAccumulator(sessionId: string, acc: CostAccumulator): void {
 /**
  * 把窗口里新观测到的请求合并进累计器。
  *
- * - 只收 deepseek-official 且带 usage 的请求;
+ * - 只收 DeepSeek 计价路由(`deepseek-official` / `deepseek-account`)且带 usage 的请求;
  * - 按 startSeq last-wins:同一条目内容没变时跳过,整个窗口都没有
  *   变化时返回原引用(调用方凭引用相等跳过落盘,避免流式期间反复写);
  * - usage 先到后改(重试)会整体替换旧记录,不会重复计费。
@@ -440,7 +454,7 @@ export function mergeAccumulator(acc: CostAccumulator, snapshot: RequestInspecti
   for (const request of snapshot?.requests ?? []) {
     // provider/model 的读取走 requestRoute(0.1.7 起字段换名,见其注释)。
     const route = requestRoute(request)
-    if (route.provider !== DEEPSEEK_PROVIDER) continue
+    if (!isDeepSeekProvider(route.provider)) continue
     // 防御:startSeq 是请求的唯一身份(契约上必有),缺失时跳过,
     // 避免多条请求塌缩进同一个键互相覆盖。
     if (typeof request.startSeq !== 'number') continue
@@ -483,7 +497,8 @@ export function mergeAccumulator(acc: CostAccumulator, snapshot: RequestInspecti
 export interface CostSummary {
   /**
    * 门控:窗口内最近一次「带路由信息」的请求(startedAt 最大且能读到
-   * provider/model)是否走的 DeepSeek 官方 API。为 false 时组件不渲染
+   * provider/model)是否走的 DeepSeek 计价路由(官方 API 或账号登录)。
+   * 为 false 时组件不渲染
    * (当前已换到其它 provider)。路由字段的三种形态见 requestRoute。
    */
   current: boolean
@@ -508,7 +523,8 @@ export interface CostSummary {
  * 从 trajectory 视图 + tokenUsage 投影 + 已有累计器计算会话价格,
  * 并返回合并窗口后的新累计器(组件负责落盘)。
  *
- * - 门控:窗口内最近一次请求(不限 provider)必须走 deepseek-official;
+ * - 门控:窗口内最近一次请求(不限 provider)必须走 DeepSeek 计价路由
+ *   (`deepseek-official` / `deepseek-account`);
  * - 差额 = 投影全量 - 累计器合计(而非窗口合计),按桶相减、负值截 0:
  *   已观测过的请求即使被分页挤出窗口也不进差额;差额里混入其它
  *   provider 的 token 时无法拆分,UI 文案里如实说明按闲时价估算;
@@ -523,7 +539,7 @@ export function summarizeCost(
 ): { summary: CostSummary | null; next: CostAccumulator } {
   const next = mergeAccumulator(stored, snapshot)
 
-  // 窗口内最近一次请求(不限 provider)与最近一次 deepseek-official 请求。
+  // 窗口内最近一次请求(不限 provider)与最近一次 DeepSeek 计价请求。
   // 路由信息可能整个缺失(旧窗口没有请求头、请求还没落到消息),这种请求
   // 只当它不存在:latestOverall 只携带需要的字段,不作为门控依据。
   let latestOverall: { provider: string | undefined; startedAt: number } | null = null
@@ -533,7 +549,7 @@ export function summarizeCost(
     if (route.provider !== undefined && (latestOverall === null || request.startedAt >= latestOverall.startedAt)) {
       latestOverall = { provider: route.provider, startedAt: request.startedAt }
     }
-    if (route.provider === DEEPSEEK_PROVIDER
+    if (isDeepSeekProvider(route.provider)
       && (latestDeepseek === null || request.startedAt >= latestDeepseek.startedAt)) {
       latestDeepseek = { model: route.model ?? '', startedAt: request.startedAt }
     }
@@ -560,7 +576,7 @@ export function summarizeCost(
     }
   }
 
-  // 没有任何已观测的 deepseek-official 用量时不产出结果(新会话)。
+  // 没有任何已观测的 DeepSeek 计费用量时不产出结果(新会话)。
   if (seen.miss + seen.hit + seen.write + seen.out <= 0) return { summary: null, next }
 
   // 差额 = 投影全量 - 已观测合计(负值截 0:投影与累计口径不同时不会出现负数)。
@@ -583,7 +599,7 @@ export function summarizeCost(
   const tokens: UsageTokens = all ?? seen
   return {
     summary: {
-      current: latestOverall?.provider === DEEPSEEK_PROVIDER,
+      current: isDeepSeekProvider(latestOverall?.provider),
       exact,
       estimated,
       total: exact + estimated,

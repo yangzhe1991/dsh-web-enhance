@@ -19,7 +19,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const HOST = '/home/yangzhe/.nvm/versions/node/v22.23.2/lib/node_modules/@deepseek-ai/dsh/node_modules'
+const HOST = '/opt/homebrew/lib/node_modules/@deepseek-ai/dsh/node_modules'
 
 // —— 把插件源码里的纯逻辑部分编成可 import 的 ESM(类型导入被擦除) ——
 const tmp = mkdtempSync(join(tmpdir(), 'webe-attempt-'))

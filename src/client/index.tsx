@@ -9,7 +9,7 @@
  * 展开(只对「新增」的子树生效,不监听属性变化)。
  *
  * 功能二:会话价格统计(仅 DeepSeek 官方 API)。当前会话的请求走
- * provider 路由 `deepseek-official` 时,在官方 stats 行(输入/输出 token
+ * provider 路由 `deepseek-official` 或 `deepseek-account` 时,在官方 stats 行(输入/输出 token
  * 那行)同一行最左侧渲染一行「≈ ¥0.83」:已加载历史窗口内的请求逐条按真实
  * 时间戳分峰谷(北京时间 9-12、14-18 为峰时,价格为闲时 2 倍)、按模型
  * 单价精确计价;tokenUsage 投影里窗口外(未翻页加载)的历史没有时间戳,
@@ -81,10 +81,10 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import {
-  DEEPSEEK_PROVIDER,
   formatCostYuan,
   formatTokens,
   isGlmRoute,
+  isDeepSeekProvider,
   latestRouteInfo,
   loadAccumulator,
   requestRoute,
@@ -166,8 +166,15 @@ function expandThinkRowsWithin(root: ParentNode): void {
 }
 
 
-/** 需要的 client 服务:sessions(会话数据)、slots(slot 注册)。 */
-export const inject = ['sessions', 'slots', 'remote', 'remote.settings']
+/**
+ * 需要的 client 服务:sessions(会话数据)、slots(slot 注册)。
+ *
+ * `uiSession.sessionStatus` 是 dsh 0.3.0 起 `useSessionStatus` 根 hook 的
+ * 提供方(`@deepseek-ai/dsh-client-ui-session-status` 插件);不声明注入时,
+ * 该插件卸载/重载的窗口里提醒组件会把 useSessionStatus 当 undefined 调用。
+ * 该服务自 0.3.0-rc.3 起存在,本版本的最低支持运行时也是它。
+ */
+export const inject = ['sessions', 'slots', 'remote', 'remote.settings', 'uiSession.sessionStatus']
 
 /** Client 插件 body:注册 composer.dock 价格行、设置开关行、思维链按钮与提醒监视器,并接管文件点击。 */
 export function apply(ctx: ClientContext): void {
@@ -452,10 +459,11 @@ interface ComposerDockProps {
  * 「边发生边累计」:每条观测到 usage 的请求立刻计价并持久化到
  * localStorage(按会话,last-wins),历史分页把旧请求挤出窗口也不影响
  * 累计;只有从未被观测过的历史才走闲时价估算(≈ 前缀)。渲染门控:
- * 最近一次请求不是 deepseek-official 时不渲染(已切到其它 provider)。
+ * 最近一次请求不是 DeepSeek 计价路由(API key 或账号登录)时不渲染
+ * (已切到其它 provider)。
  *
  * 排查出口:「不显示了」有且只有两种可能 —— ① 窗口里压根没有带
- * deepseek-official 路由的请求(summary 为 null,新会话或字段形态又变了);
+ * DeepSeek 计价路由的请求(summary 为 null,新会话或字段形态又变了);
  * ② 有数据但门控为 false(最近一次请求换了 provider)。两者在 UI 上
  * 都是「什么都不显示」,所以本组件把判定过程写到 DOM 属性
  * `document.documentElement.dataset.dshWebeCost`(与功能四的
@@ -493,7 +501,7 @@ function SessionCostMeter({ useSession, useTrajectory, useProjection, sessionId 
     if (next !== loadAccumulator(sessionId)) saveAccumulator(sessionId, next)
   }, [next, sessionId])
 
-  // 排查状态(DOM 属性):窗口请求数 / 其中 deepseek-official 的条数 /
+  // 排查状态(DOM 属性):窗口请求数 / 其中 DeepSeek 计价路由的条数 /
   // 窗口里最近一条请求的路由 / 当前累计价 / 价格行是否渲染。
   // 放在 early return 之前(否则不渲染时反而没有状态可看)。
   useEffect(() => {
@@ -503,7 +511,7 @@ function SessionCostMeter({ useSession, useTrajectory, useProjection, sessionId 
       let latest: { provider: string | undefined; model: string | undefined; startedAt: number } | null = null
       for (const request of requests) {
         const route = requestRoute(request)
-        if (route.provider === DEEPSEEK_PROVIDER) deepseek += 1
+        if (isDeepSeekProvider(route.provider)) deepseek += 1
         if (route.provider !== undefined && (latest === null || request.startedAt >= latest.startedAt)) {
           latest = { provider: route.provider, model: route.model, startedAt: request.startedAt }
         }
@@ -535,8 +543,11 @@ function SessionCostMeter({ useSession, useTrajectory, useProjection, sessionId 
   // 「≈」= 总价里含估算成分:未加载历史的差额,或价格表未收录的模型
   // (按已知模型里最便宜的价格兜底)。两者都会让数字不是全精确。
   const approx = summary.estimated > 0 || summary.unknownModels.length > 0
+  // DeepSeek 有两条计价路由:官方 API(API key)与账号登录(同价目表)。
+  // 悬停明细里标明实际走的是哪一条,避免看到相同数字却不知道来自哪。
+  const providerLabel = route.provider === 'deepseek-account' ? 'DeepSeek 账号' : 'DeepSeek 官方 API'
   const label = [
-    `DeepSeek 官方 API(${DEEPSEEK_PROVIDER}) · 模型 ${summary.latestModel ?? '未知'}`,
+    `${providerLabel}(${route.provider ?? 'unknown'}) · 模型 ${summary.latestModel ?? '未知'}`,
     `输入 ${formatTokens(inputTokens)} · 输出 ${formatTokens(summary.tokens.out)}`,
     summary.peakCount > 0 || summary.offpeakCount > 0
       ? `峰时 ${summary.peakCount} 次 · 闲时 ${summary.offpeakCount} 次(北京时间)`

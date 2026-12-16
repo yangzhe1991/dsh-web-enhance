@@ -22,8 +22,8 @@
  *   `files` 文件树、`guide` 引导页走 openTab,天然不在此列);
  * - 显式指定了别的 kind 时放行(调用方明确要右栏里的某个 tab)。
  *
- * 真正打开动作交给官方 host 的 `session.openWorkspacePath`(见
- * `dsh-api-session-controller` 与 `dsh-client-ui-deliverables` 的同款用法):
+ * 真正打开动作交给官方 host 的 `desktopFiles.open`(dsh 0.3.0 起;旧名
+ * `session.openWorkspacePath` 已在 0.3.0 移除):
  * 它把路径交给本机默认程序,不经过浏览器下载。桌面打不开(纯远程部署、
  * 无桌面会话)时返回 false,调用方退回官方右栏行为 —— 不报错、不吞点击。
  */
@@ -159,21 +159,21 @@ function isRemoteFailure(value: unknown): value is RemoteFailureLike {
 }
 
 /**
- * 直接走宿主 RPC(`post /api/<method>`)调用 session 命名空间的方法。
+ * 直接走宿主 RPC(`post /api/<method>`)调用 desktopFiles 命名空间的方法。
  *
- * 为什么不用 `ctx.remote.session`:实测在 0.1.5-rc.2 的 Web 组合里 `remote` /
+ * 为什么不用 `ctx.remote.desktopFiles`:0.1.5-rc.2 的 Web 组合里 `remote` /
  * `sidebarRightTabs` 这两个服务名**不可注入**(装配时三级降级只有
  * `sidebarRight+sessions` 一级成功),依赖它等于功能永远不生效。
- * 而 `session/openWorkspacePath` 在客户端本来就有本地 RPC 分发,信封格式与
+ * 而 `desktopFiles/open` 在客户端本来就有本地 RPC 分发,信封格式与
  * 网关客户端一致(见 dsh-client-connection 的 createWebConnectionRpc):
  *
- *   POST /api/session/openWorkspacePath
+ *   POST /api/desktopFiles/open
  *   { type: 'client-request', rpcId, method, payload: { args: { request: { path } } } }
  *   → { type: 'server-response', rpcId, result: { ok: true, value } | { ok: false, error } }
  *
  * 这条通路复用页面已有的会话认证(同源 fetch),不引入新依赖,也不碰 cordis 服务表。
  */
-async function callSessionRpc(method: string, args: Record<string, unknown>): Promise<unknown> {
+async function callHostRpc(method: string, args: Record<string, unknown>): Promise<unknown> {
   const rpcId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : String(Date.now())
   const response = await fetch(`/api/${method}`, {
     method: 'POST',
@@ -203,7 +203,8 @@ function browserPlatform(): string {
  */
 async function canOpenNatively(): Promise<boolean> {
   try {
-    const result = await callSessionRpc('session/canOpenWorkspacePath', {})
+    // dsh 0.3.0 起:session/canOpenWorkspacePath → desktopFiles/canOpen
+    const result = await callHostRpc('desktopFiles/canOpen', {})
     if (isRemoteFailure(result)) {
       console.warn('[dsh-web-enhance] 原生打开探测:host 拒绝', result.error.code, result.error.message)
       return false
@@ -223,7 +224,9 @@ async function requestNativeOpen(path: string, signal: AbortSignal): Promise<boo
   try {
     // 排查用:Console 打开 Verbose 级别即可看到这条链路
     console.debug('[dsh-web-enhance] 请求 host 原生打开:', path, '浏览器平台=', browserPlatform())
-    const result = await callSessionRpc('session/openWorkspacePath', { request: { path } })
+    // dsh 0.3.0 起:session/openWorkspacePath → desktopFiles/open
+    // (参数与返回值形状不变:args.request.path → { opened: true })
+    const result = await callHostRpc('desktopFiles/open', { request: { path } })
     if (isRemoteFailure(result)) {
       console.warn('[dsh-web-enhance] host 原生打开失败', result.error.code, result.error.message)
       return false

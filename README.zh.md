@@ -10,7 +10,7 @@
 **dsh-web-enhance** 是 [DSH(DeepSeek Harness)](https://github.com/deepseek-ai/deepseek-harness) Web UI 的浏览器插件,给界面增加一些顺手的小功能。目前提供:
 
 - **思维链默认展开**:对话右下角悬浮的灯泡按钮(默认开启),自动展开对话里每一条「Think」思考折叠条,流式输出时直接看思维链全文,而不是一行摘要。
-- **会话价格统计**:会话走 DeepSeek 官方 API 时,在底部输入/输出 token 统计行同一行的最左侧显示当前会话的估算价格(人民币),按官网「模型 & 价格」页的价格逐请求按真实时间分峰谷计价。
+- **会话价格统计**:会话走 DeepSeek 路由(官方 API key 或 DeepSeek 账号登录)时,在底部输入/输出 token 统计行同一行的最左侧显示当前会话的估算价格(人民币),按官网「模型 & 价格」页的价格逐请求按真实时间分峰谷计价。
 - **GLM Coding Plan 套餐额度与固定开销安全线**:会话走 GLM(Coding Plan)时,同一位置改显套餐额度徽章(如 `5h额度18%，周额度35%，周窗口40%，安全线52%，5d15h后重置` —— 两个窗口的额度进度、周窗口时间进度、固定开销安全线、周重置倒计时),悬浮给各窗口距重置时间、安全线算账明细等。数据是宿主在 GLM 流式期间拉取的账号级真实用量,平时零查询。
 - **Codex 订阅额度用量**:会话走 `openai-codex` 时,同一位置显示 `Codex · 5h已使用18% · 周已使用35% · 周窗口14%`（示例）,鼠标停留约半秒弹出提示,优先给周额度距重置的剩余时长,另附 5h 窗口的倒计时、具体重置时间与数据更新时间。复用宿主订阅登录读取真实账号额度;接口未提供的窗口显示 `—`,不按 token 估算。
 - **文件用系统程序打开**:点对话里出现的文件路径,交给本机默认程序(VS Code、文本编辑器等)打开,不再自动弹出右侧栏。可在设置 → 通用里关掉。
@@ -28,6 +28,7 @@
 
 ## 兼容性
 
+- **dsh 0.3.0-rc.3 —— 自 0.2.9 起最低要求** —— 自 **0.2.9** 起在 **dsh 0.3.0-rc.3** 上验证通过。dsh 0.3.0 把 `useSessionStatus` 移进 `@deepseek-ai/dsh-client-ui-session-status`(插件现在也注入 `uiSession.sessionStatus`),把原生打开 RPC 从 `session/canOpenWorkspacePath` / `session/openWorkspacePath` 迁到 `desktopFiles/canOpen` / `desktopFiles/open`,并把 Web 客户端切到 React 19。**0.2.9 需要 dsh ≥ 0.3.0-rc.3**;dsh 0.1.x–0.2.x 请留在 **0.2.8**。同版把价格统计扩展到 DeepSeek 账号登录路由(`deepseek-account`),与官方 API 共用同一张人民币价目表。下方条目是旧版本的兼容记录。
 - **Codex 额度（0.2.8 起）** —— 自 **0.2.8** 起在 **dsh 0.2.2-rc.1** 上验证通过。需要宿主提供结构化凭据 `readRecord`、settings volatile 字段与 `remote.settings.describe`。2026-12-05 至 06 使用宿主保存的 Codex OAuth 登录实测官方用量接口返回 HTTP 200,已构建的宿主产物可读取账号额度;源代码与构建产物探针、周窗口时间进度和实发字节核对均通过。使用当前宿主 Tooltip/CSS 在隔离 Chromium 中复现并验证 dock 浮层的 body portal 定位修复,并已由用户在运行中的 Web UI 验收。只支持内置 `openai-codex` 订阅路由,普通 OpenAI API key 或其它登录方式不冒充订阅额度;旧宿主缺少凭据能力时显示未知并给诊断,其余功能不变。用量接口是 Codex 自用的后端接口,不是有稳定承诺的公共 API。
 - **dsh ≥ 0.1.7-rc.2** —— 自 **0.2.0**(并入「跑完提醒」的版本)起需要。提醒器读的是当前三套 Client 契约:会话列表快照(`useSessions` 的 `ids` / `byId.origin`)、每会话 UI 状态(`useSessionStatus` 的 agent `running` + `pendingInteraction`)、以及 `jobs` 客户端服务按会话订阅的任务列表(`watchRows` → `state.rows`)。在 **dsh ≤ 0.1.6** 上「跑完提醒」自动缺席(插件其余功能不受影响)—— 那些版本把任务列表放在会话列表快照里、把弹框放在 `useSessionPendingInteraction`,两者都在 0.1.7 被移除。
 - **dsh ≥ 0.1.2-alpha.4** —— 其余功能自 **0.1.5** 起支持。重构后的前端以会话标准的 `useChat` hook 提供聊天快照、以 `useTrajectory` 提供轨迹,两条均已适配;旧版 dsh 保留 legacy 路径。自 **0.1.9** 起在 **dsh 0.1.3-alpha.2** 上验证通过;自 **0.1.10** 起在 **dsh 0.1.5-rc.2** 上验证通过(该版本新增「文件用系统程序打开」,已在本机实测);自 **0.1.11** 起在 **dsh 0.1.7-rc.2** 上验证通过 —— dsh 0.1.7 把 trajectory 快照里逐请求的 `provenance` 字段换成了 `requestConfig`/`providerMetadata`,曾让价格行无声消失;**0.1.11** 三种字段形态都读,自 0.1.2-alpha.4 起的宿主都能正常计价。**0.2.0**(跑完提醒)在 **dsh 0.1.7-rc.2** 上验证通过,**0.2.1** 在 **dsh 0.2.0-rc.1** 上验证通过,**0.2.2**(GLM 套餐额度)在 **dsh 0.2.1-alpha.2** 上验证通过 —— 该版本的 quota 通道依赖 `llm/stream` 瀑布事件、settings volatile 字段中继与 `remote.settings.describe`,均为 0.2.x 官方面;**GLM 额度功能自 0.2.2 起需要 dsh ≥ 0.2.0-rc.1**,其余功能不受影响(旧宿主上 quota 徽章静默缺席)。**0.2.5**(安全线)在 **dsh 0.2.1-alpha.2** 上验证通过。
@@ -36,7 +37,7 @@
 - **0.2.4 为什么存在** —— **0.2.2** 新增的 GLM 额度 schema 在模块加载期调用 `z.any().volatile()`，而 `Schema.prototype.volatile` 自 schemastery **3.18.4** 才存在。本包此前从未声明 `@deepseek-ai/schemastery`，registry 安装形态下该导入可能解析到一份陈旧的遮蔽副本（**3.18.2**），node 半在 import 时即崩溃——宿主侧表现为插件 "failed to import"。本版**没有代码改动**，只是补声明缺失的 peer（`"@deepseek-ai/schemastery": "^3.18.4"`）。在 **dsh 0.2.1-alpha.2** 上验证通过（构建产物与 0.2.3 逐字节一致）。
 - **0.2.5 为什么存在** —— 额度徽章新增**固定开销安全线**(「安全线」段 + 悬浮算账明细):线 = 周总额度 − fixedDaily × 距重置天数,越过即固定开销(按 2026-10 账单实测的常驻自动化 ≈1.25 万积分/天)在重置前失保。新增插件配置字段 `fixedDaily`(默认 13000),随 quota 载荷(升级为 **v2**,老载荷直接拒渲染)下发;顺带把宿主半探针的抓包 fixture 从 /tmp 收进 `probe/fixtures/`。在 **dsh 0.2.1-alpha.2** 上验证通过。
 - **0.2.7 为什么存在** —— 新增**断连保留**:官方 agent-loop 在流失败时会把已收到的 chunk 持久化为 `assistant/attempt` 事件,但官方前端把它当不可见事件,流式临时行撤下后界面上的思考/正文凭空消失。本插件用自己的会话节点定义认领该事件,从事件的紧凑流记录重组「中断前可见前缀」(与服务端 `BlockAssembler.interruptedBlocks` 同口径,探针逐例 + 300 条 fuzz 验证等价),产出官方 `assistant-step` kind 的节点复用官方渲染器(markdown/思考折叠条/「已停止」角标)。在 **dsh 0.2.1-rc.2** 上验证通过(装配链路探针 17/17:live 结算、历史重放、重试链、空内容、key 稳定)。**断连保留功能自 0.2.7 起需要 dsh ≥ 0.2.0-rc.1**(`uiConversation.events` 定义注册面);旧宿主上该功能静默缺席,其余功能不受影响。
-- **dsh 0.1.0-rc.x** —— 仍通过旧版快照路径支持。
+- **dsh 0.1.0-rc.x** —— 早期版本通过旧版快照路径支持。
 
 ## 功能
 
@@ -48,7 +49,7 @@
 
 - 💰 **会话价格统计** —— 与官方 stats 行(轮数 / token 输入输出那行)**同一行、排在最左侧**,如 `≈ ¥0.83 · 2 轮 12 步 | …`:
 
-  - 只有会话的请求走 **DeepSeek 官方 API**(provider 路由 `deepseek-official`)时才显示;切换到其它 API 后自动消失。
+  - 只有会话的请求走 **DeepSeek 计价路由**——官方 API key 的 `deepseek-official` 或 DeepSeek 账号登录的 `deepseek-account`,两条路由共用同一张人民币价目表——时才显示;切换到其它 provider 后自动消失。
   - 价格 = token × 官网单价(人民币,官网在售的 `deepseek-flash`、`deepseek-v4-pro` 均已收录;旧模型名 `deepseek-v4-flash` / `deepseek-v4-flash-vision-exp` 官方仍可调用、由 V4.1-Flash 服务并按 Flash 价计费,故同价),逐请求按**真实时间**分峰谷计价(峰时 = 北京时间**周一至周五** 9:00–12:00、14:00–18:00,价格为闲时的 2 倍,周末全天闲时),输入区分缓存命中(折扣价)与未命中。
   - 价格表**未收录**的模型(官网刚上线、插件价格表还没同步)不会漏算:按已知 DeepSeek 模型里**最便宜的价格**兜底计价,悬停明细里如实标注「价格表未收录,按最低价估算」。
   - **边发生边累计**:每观测到一条请求就立刻按它的真实时间计价并持久化(localStorage,按会话,last-wins 不重复计)—— 历史分页把旧请求挤出浏览器窗口也不影响。会话从创建起就用本插件的话,总价**全程精确**,与会话多长无关。
@@ -120,7 +121,7 @@ dsh plugin --profile web add link:/path/to/@yangzhe1991/dsh-web-enhance
 
 思维链默认展开作用于官方思考行(根节点 `data-variant="think"`,行内是 `[data-disclosure-row][aria-expanded="false"]` 的折叠条)。因为思维链全文只在展开态挂载,插件直接点击每条折叠行,翻转官方组件内部的 React 展开状态。`document.body` 上挂一个 `MutationObserver`,盯着「新增」的子树(流式输出、新轮次)随挂随点开;开关打开时先全量扫一遍已渲染的行。只扫新增子树、不监听属性变化,所以用户手动收起的行不会被强行展开。
 
-会话价格统计注册到 `conversation.composer.dock`(官方 stats 行同一个 slot,与它排在同一行、作为行内第一个元素)。数据两个来源:`trajectory` 视图(逐请求携带 provider/model/usage/时间戳/startSeq,精确计价的基础)与 `tokenUsage` 投影(整个会话的全量 token)。逐请求的 provider/model 字段随 dsh 版本变过(0.1.5 及以前是 `provenance`,0.1.7 起是 `requestConfig`/`providerMetadata`),三种形态的读取都收敛在 `cost.ts` 的 `requestRoute` 里 —— 宿主再次改名字时表现为"价格行静默消失",所以组件同时把判定过程写到 `document.documentElement.dataset.dshWebeCost`(窗口请求数、其中官方 provider 条数、最近路由、总价、是否渲染),一行读取即可定位。每条观测到 usage 的请求按 startSeq 持久化累计(localStorage,last-wins,重试替换不重复计),投影超出累计器合计的差额(从未观测过的历史)按闲时价估算并标「≈」;最近一次请求不是 `deepseek-official` 时价格行不渲染。
+会话价格统计注册到 `conversation.composer.dock`(官方 stats 行同一个 slot,与它排在同一行、作为行内第一个元素)。数据两个来源:`trajectory` 视图(逐请求携带 provider/model/usage/时间戳/startSeq,精确计价的基础)与 `tokenUsage` 投影(整个会话的全量 token)。逐请求的 provider/model 字段随 dsh 版本变过(0.1.5 及以前是 `provenance`,0.1.7 起是 `requestConfig`/`providerMetadata`),三种形态的读取都收敛在 `cost.ts` 的 `requestRoute` 里 —— 宿主再次改名字时表现为"价格行静默消失",所以组件同时把判定过程写到 `document.documentElement.dataset.dshWebeCost`(窗口请求数、其中 DeepSeek 计价路由条数——`deepseek-official` 或 `deepseek-account`、最近路由、总价、是否渲染),一行读取即可定位。每条观测到 usage 的请求按 startSeq 持久化累计(localStorage,last-wins,重试替换不重复计),投影超出累计器合计的差额(从未观测过的历史)按闲时价估算并标「≈」;最近一次请求不在两条 DeepSeek 计价路由上时价格行不渲染。
 
 跑完提醒注册到 `shell.overlay`(root 作用域的条目,渲染 `null`)。判定逻辑是 `notify-monitor.ts` 里的纯状态机 —— 不依赖 React / DOM、定时器可注入,所以整套时序能在本地用假时钟离线回放(`node probe/notify-probe.mjs` 覆盖了有意思的那几条:忙转闲、agent 让出回合但任务还在跑、忙周期内有任务失败、弹框出现、开关关闭与再打开)。React 那侧只做「把官方快照投影成每会话事实」:`useSessions`(`ids` / `byId.origin`,跳过 subagent 子会话)、`useSessionStatus`(`running`、`pendingInteraction.key`),任务列表来自 `jobs` 客户端服务(按会话 `watchRows`,只在会话 running 或仍算「忙」时订阅)。该服务缺失时提醒静默缺席、插件其余功能照常 —— 插件**刻意不把 `jobs` 写进 `inject` 列表**,并把装配状态写到 `document.documentElement.dataset.dshWebeNotify`(`tier`、`error`、`enabled`、会话/任务订阅数、每会话阶段),「怎么不响」一行控制台即可定位,不用靠猜。
 

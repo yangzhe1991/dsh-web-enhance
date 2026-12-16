@@ -20,7 +20,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const HOST = '/home/yangzhe/.nvm/versions/node/v22.23.2/lib/node_modules/@deepseek-ai/dsh/node_modules'
+const HOST = '/opt/homebrew/lib/node_modules/@deepseek-ai/dsh/node_modules'
 const SCOPED = join(HOST, '@deepseek-ai')
 const REPO = new URL('..', import.meta.url).pathname
 
@@ -89,7 +89,12 @@ function makeRequire() {
     if (request === '@deepseek-ai/dsh-client-store') {
       return { notifySubscribers, createSnapshotStore: undefined, defineStore: undefined, shallowEqual: undefined }
     }
-    if (request === '@deepseek-ai/dsh-client-ui-slots' || request === '@deepseek-ai/dsh-client-ui-primitives') {
+    // dsh 0.3.0 的官方 bundle 改用推荐的 `<package>/client` 说明符;
+    // 根说明符仍被模块表兼容(0.2.x 的官方 bundle 是根说明符)。
+    if (
+      request === '@deepseek-ai/dsh-client-ui-slots' || request === '@deepseek-ai/dsh-client-ui-slots/client'
+      || request === '@deepseek-ai/dsh-client-ui-primitives' || request === '@deepseek-ai/dsh-client-ui-primitives/client'
+    ) {
       return inertExternal(request)
     }
     throw new Error(`探针未实现的外部依赖: ${request}`)

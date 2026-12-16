@@ -23,39 +23,49 @@
     //    Context),同一个包被解析成两个不同路径 = 两份模块身份,声明合并不生效
     //    (表现为 `GlobalStandardProps` 上"没有 useSessions")。
     "paths": {
+      // dsh 0.3.0 的客户端包把 `@deepseek-ai/dsh-client-store` 里的
+      // `SnapshotSelectorHook` 作为标准 hook 的类型 —— 它不在运行时安装目录里
+      // (静态链进 Web shell)。用本地 devDependency 的那份类型;缺了它
+      // `useSessions((s) => s.ids)` 的回调会被推成 any。
+      "@deepseek-ai/dsh-client-store": [
+        "./node_modules/@deepseek-ai/dsh-client-store/lib/types/index.d.ts"
+      ],
       // 主通配:官方包统一从 dsh CLI 安装目录解析(与运行时同一份)。
       "@deepseek-ai/*": [
-        "/home/yangzhe/.nvm/versions/node/v22.23.2/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/*"
+        "/opt/homebrew/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/*"
       ],
       // 带 /client 子路径的官方包:TS 的 paths 对子路径不套用 package.json 的
       // exports 解析,故逐个显式指到 client 的类型入口。**目标必须与上面通配
       // 解析到的是同一份**(同目录同版本),否则声明合并失效(见上第 2 条)。
       "@deepseek-ai/dsh-api-job-controller/client": [
-        "/home/yangzhe/.nvm/versions/node/v22.23.2/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-api-job-controller/lib/types/client/index.d.ts"
+        "/opt/homebrew/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-api-job-controller/lib/types/client/index.d.ts"
       ],
       "@deepseek-ai/dsh-api-remotes/client": [
-        "/home/yangzhe/.nvm/versions/node/v22.23.2/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-api-remotes/lib/types/client/index.d.ts"
+        "/opt/homebrew/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-api-remotes/lib/types/client/index.d.ts"
       ],
       "@deepseek-ai/dsh-client-locale/client": [
-        "/home/yangzhe/.nvm/versions/node/v22.23.2/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-client-locale/lib/types/client/index.d.ts"
+        "/opt/homebrew/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-client-locale/lib/types/client/index.d.ts"
       ],
       "@deepseek-ai/dsh-client-ui-conversation/client": [
-        "/home/yangzhe/.nvm/versions/node/v22.23.2/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-client-ui-conversation/lib/types/client/index.d.ts"
+        "/opt/homebrew/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-client-ui-conversation/lib/types/client/index.d.ts"
       ],
       "@deepseek-ai/dsh-client-ui-layout/client": [
-        "/home/yangzhe/.nvm/versions/node/v22.23.2/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-client-ui-layout/lib/types/client/index.d.ts"
+        "/opt/homebrew/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-client-ui-layout/lib/types/client/index.d.ts"
       ],
       "@deepseek-ai/dsh-client-ui-renderer/client": [
-        "/home/yangzhe/.nvm/versions/node/v22.23.2/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-client-ui-renderer/lib/types/client/index.d.ts"
+        "/opt/homebrew/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-client-ui-renderer/lib/types/client/index.d.ts"
       ],
       "@deepseek-ai/dsh-client-ui-session/client": [
-        "/home/yangzhe/.nvm/versions/node/v22.23.2/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-client-ui-session/lib/types/client/index.d.ts"
+        "/opt/homebrew/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-client-ui-session/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-session-status/client": [
+        "/opt/homebrew/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-client-ui-session-status/lib/types/client/index.d.ts"
       ],
       "@deepseek-ai/dsh-client-ui-settings/client": [
-        "/home/yangzhe/.nvm/versions/node/v22.23.2/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-client-ui-settings/lib/types/client/index.d.ts"
+        "/opt/homebrew/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-client-ui-settings/lib/types/client/index.d.ts"
       ],
       "@deepseek-ai/dsh-client-ui-sidebar-right/client": [
-        "/home/yangzhe/.nvm/versions/node/v22.23.2/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-client-ui-sidebar-right/lib/types/client/index.d.ts"
+        "/opt/homebrew/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-client-ui-sidebar-right/lib/types/client/index.d.ts"
       ]
     }
   },

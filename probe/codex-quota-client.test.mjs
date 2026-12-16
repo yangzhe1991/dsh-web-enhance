@@ -673,7 +673,10 @@ test('源代码apply复用既有dock/inject，真实门控切换保持hook顺序
   const codex = await env.load('src/client/codex-quota.tsx')
   const glm = await env.load('src/client/glm-quota.tsx')
   const ctx = mockContext(undefined)
-  assert.deepEqual(Array.from(env.exports.inject), ['sessions', 'slots', 'remote', 'remote.settings'])
+  assert.deepEqual(
+    Array.from(env.exports.inject),
+    ['sessions', 'slots', 'remote', 'remote.settings', 'uiSession.sessionStatus'],
+  )
   assert.doesNotThrow(() => env.exports.apply(ctx), '缺remote不能使整页装配失败')
   const dock = ctx.registrations.filter((row) => row.name === 'conversation.composer.dock')
   assert.equal(dock.length, 1, '不得另造一个重复额度dock条目')
